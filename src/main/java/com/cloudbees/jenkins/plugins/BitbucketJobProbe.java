@@ -4,8 +4,6 @@ import hudson.model.CauseAction;
 import hudson.model.Job;
 import hudson.plugins.git.GitSCM;
 import hudson.plugins.git.GitStatus;
-import hudson.plugins.mercurial.MercurialSCM;
-import hudson.plugins.mercurial.MercurialSCMSource;
 import hudson.scm.SCM;
 import hudson.security.ACL;
 
@@ -269,15 +267,15 @@ public class BitbucketJobProbe {
                     }
                 }
             }
-        } else if (scm instanceof MercurialSCM) {
+        } else if (isMercurial(scm, "hudson.plugins.mercurial.MercurialSCM")) {
             LOGGER.log(Level.FINEST, "SCM is instance of MercurialSCM");
             try {
-                URI hgUri = new URI(((MercurialSCM) scm).getSource());
+                URI hgUri = new URI(getMercurialSource(scm));
                 String remote = url.toString();
                 if (looselyMatches(hgUri, remote)) {
                     return true;
                 }
-            } catch (URISyntaxException ex) {
+            } catch (URISyntaxException | ReflectiveOperationException ex) {
                 LOGGER.log(Level.SEVERE, "Could not parse jobSource uri: {0} ", ex);
             }
         } else {
@@ -320,15 +318,15 @@ public class BitbucketJobProbe {
 
             LOGGER.log(Level.FINE, "Trying to match {0} ", urIish.toString() + "<-->" + url);
             return GitStatus.looselyMatches(urIish, url);
-        } else if (scm instanceof MercurialSCMSource) {
+        } else if (isMercurial(scm, "hudson.plugins.mercurial.MercurialSCMSource")) {
             LOGGER.log(Level.FINEST, "SCMSource is MercurialSCMSource");
             try {
-                URI hgUri = new URI(((MercurialSCMSource) scm).getSource());
+                URI hgUri = new URI(getMercurialSource(scm));
                 String remote = url.toString();
                 if (looselyMatches(hgUri, remote)) {
                     return true;
                 }
-            } catch (URISyntaxException ex) {
+            } catch (URISyntaxException | ReflectiveOperationException ex) {
                 LOGGER.log(Level.SEVERE, "Could not parse jobSource uri: {0} ", ex);
             }
         } else {
@@ -375,6 +373,20 @@ public class BitbucketJobProbe {
             LOGGER.log(Level.FINE, "Failed to read BitbucketSCMSource properties reflectively", e);
             return null;
         }
+    }
+
+    // mercurial is an optional dependency, so look its classes up by name
+    private static boolean isMercurial(Object scm, String className) {
+        for (Class<?> c = scm.getClass(); c != null; c = c.getSuperclass()) {
+            if (className.equals(c.getName())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String getMercurialSource(Object scm) throws ReflectiveOperationException {
+        return (String) scm.getClass().getMethod("getSource").invoke(scm);
     }
 
     private static final Logger LOGGER = Logger.getLogger(BitbucketJobProbe.class.getName());
